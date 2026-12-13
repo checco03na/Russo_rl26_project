@@ -1,0 +1,8 @@
+float64 base_speed
+bool enable_obstacle_avoidance
+---
+bool completed
+int32 total_contacts
+---
+string current_phase
+float64 progress

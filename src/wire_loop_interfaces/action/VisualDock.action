@@ -1,0 +1,9 @@
+string target_color
+float64 target_distance
+---
+bool aligned
+float64 final_err_x
+float64 final_err_dist
+---
+float64 err_x
+float64 err_dist

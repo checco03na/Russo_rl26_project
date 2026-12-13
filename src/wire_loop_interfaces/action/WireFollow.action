@@ -1,0 +1,9 @@
+bool thread_first
+float64 duration_sec
+---
+bool success
+int32 contact_count
+---
+float64 progress
+float64 tracking_error
+int32 current_contacts

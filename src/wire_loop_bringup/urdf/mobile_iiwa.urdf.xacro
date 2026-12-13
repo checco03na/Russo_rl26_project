@@ -1,0 +1,203 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="mobile_iiwa">
+
+  <!-- Include fra2mo base & lidar + iiwa arm -->
+  <xacro:include filename="$(find ros2_fra2mo)/urdf/fra2mo_base_macro.xacro"/>
+  <xacro:include filename="$(find ros2_fra2mo)/urdf/lidar_gazebo_macro.xacro"/>
+  <xacro:include filename="$(find iiwa_description)/urdf/iiwa.urdf.xacro"/>
+
+  <!-- 1. Base mobile fra2mo + LiDAR -->
+  <xacro:fra2mo_base/>
+  <xacro:lidar_gazebo_sensor parent="lidar_link"/>
+
+  <!-- Zavorra di stabilità (contrappeso tra caster posteriore x=-0.0825 e asse ruote x=+0.040) -->
+  <joint name="ballast_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="ballast_link"/>
+    <origin xyz="-0.065 0.0 -0.01" rpy="0 0 0"/>
+  </joint>
+  <link name="ballast_link">
+    <inertial>
+      <mass value="35.0"/>
+      <inertia ixx="0.35" ixy="0.0" ixz="0.0" iyy="0.35" iyz="0.0" izz="0.25"/>
+    </inertial>
+    <visual>
+      <geometry><cylinder radius="0.18" length="0.03"/></geometry>
+      <material name="gray"/>
+    </visual>
+  </link>
+
+  <!-- Sfera caster (su base_link) a bassissimo attrito; ruote motrici ad alta aderenza -->
+  <gazebo reference="base_link">
+    <mu1>0.001</mu1>
+    <mu2>0.001</mu2>
+  </gazebo>
+  <gazebo reference="left_wheel_link">
+    <mu1>5.0</mu1>
+    <mu2>5.0</mu2>
+  </gazebo>
+  <gazebo reference="right_wheel_link">
+    <mu1>5.0</mu1>
+    <mu2>5.0</mu2>
+  </gazebo>
+
+  <!-- 2. KUKA iiwa 7-DOF montato sopra fra2mo -->
+  <xacro:iiwa parent="base_link" prefix="">
+    <origin xyz="-0.02 0.0 0.145" rpy="0 0 0"/>
+  </xacro:iiwa>
+
+  <!-- 3. Camera frontale su fra2mo (d435_link) -->
+  <joint name="front_camera_optical_joint" type="fixed">
+    <parent link="d435_link"/>
+    <child link="front_camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="-1.57079632679 0 -1.57079632679"/>
+  </joint>
+  <link name="front_camera_optical_frame"/>
+
+  <gazebo reference="d435_link">
+    <sensor name="front_camera" type="camera">
+      <camera>
+        <horizontal_fov>1.57</horizontal_fov>
+        <image><width>320</width><height>240</height></image>
+        <clip><near>0.05</near><far>15.0</far></clip>
+      </camera>
+      <always_on>1</always_on>
+      <update_rate>15</update_rate>
+      <visualize>true</visualize>
+      <topic>/fra2mo/camera</topic>
+      <gz_frame_id>front_camera_optical_frame</gz_frame_id>
+    </sensor>
+  </gazebo>
+
+  <!-- 4. End-effector Anello (8 segmenti per foro passante pulito) + Sensore di Contatto -->
+  <material name="ring_orange">
+    <color rgba="1.0 0.35 0.0 1.0"/>
+  </material>
+  <joint name="ring_mount_joint" type="fixed">
+    <parent link="tool0"/>
+    <child link="ring_link"/>
+    <origin xyz="-0.075 0.0 0.09" rpy="0 -1.57079632679 0"/>
+  </joint>
+
+  <link name="ring_link">
+    <inertial>
+      <mass value="0.05"/>
+      <inertia ixx="1e-4" ixy="0" ixz="0" iyy="1e-4" iyz="0" izz="1e-4"/>
+    </inertial>
+    <!-- Stelo di collegamento dalla flangia tool0 alla base dell'anello (braccio sempre sotto il filo in elbow-down) -->
+    <visual>
+      <origin xyz="-0.045 0 -0.065" rpy="0 1.38 0"/>
+      <geometry><cylinder radius="0.006" length="0.095"/></geometry>
+      <material name="gray"/>
+    </visual>
+    <!-- Macro per i 8 segmenti dell'anello nel piano YZ (foro lungo +X, raggio 5.5 cm) -->
+    <xacro:macro name="ring_seg" params="idx angle">
+      <visual>
+        <origin xyz="0 ${0.055 * cos(angle)} ${0.055 * sin(angle)}" rpy="${angle} 0 0"/>
+        <geometry><box size="0.012 0.008 0.038"/></geometry>
+        <material name="ring_orange"/>
+      </visual>
+      <collision name="ring_col_${idx}">
+        <origin xyz="0 ${0.055 * cos(angle)} ${0.055 * sin(angle)}" rpy="${angle} 0 0"/>
+        <geometry><box size="0.012 0.008 0.038"/></geometry>
+      </collision>
+    </xacro:macro>
+    <xacro:ring_seg idx="0" angle="0.0"/>
+    <xacro:ring_seg idx="1" angle="0.785398"/>
+    <xacro:ring_seg idx="2" angle="1.570796"/>
+    <xacro:ring_seg idx="3" angle="2.356194"/>
+    <xacro:ring_seg idx="4" angle="3.141592"/>
+    <xacro:ring_seg idx="5" angle="3.926990"/>
+    <xacro:ring_seg idx="6" angle="4.712388"/>
+    <xacro:ring_seg idx="7" angle="5.497787"/>
+  </link>
+
+  <gazebo reference="ring_link">
+    <sensor name="ring_contact_sensor" type="contact">
+      <always_on>true</always_on>
+      <update_rate>50.0</update_rate>
+      <topic>/ring/contact</topic>
+      <contact>
+        <collision>link_7_fixed_joint_lump__ring_col_0_collision_1</collision>
+        <collision>link_7_fixed_joint_lump__ring_col_1_collision_2</collision>
+        <collision>link_7_fixed_joint_lump__ring_col_2_collision_3</collision>
+        <collision>link_7_fixed_joint_lump__ring_col_3_collision_4</collision>
+        <collision>link_7_fixed_joint_lump__ring_col_4_collision_5</collision>
+        <collision>link_7_fixed_joint_lump__ring_col_5_collision_6</collision>
+        <collision>link_7_fixed_joint_lump__ring_col_6_collision_7</collision>
+        <collision>link_7_fixed_joint_lump__ring_col_7_collision_8</collision>
+      </contact>
+    </sensor>
+  </gazebo>
+
+  <!-- 5. Camera RGB-D sul polso (eye-in-hand) montata sul bordo frontale superiore dell'anello -->
+  <joint name="wrist_camera_joint" type="fixed">
+    <parent link="ring_link"/>
+    <child link="wrist_camera_link"/>
+    <origin xyz="0.015 0.0 0.068" rpy="0 0.35 0"/>
+  </joint>
+  <link name="wrist_camera_link">
+    <visual>
+      <origin xyz="-0.012 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.03 0.02"/></geometry>
+    </visual>
+  </link>
+  <joint name="wrist_camera_optical_joint" type="fixed">
+    <parent link="wrist_camera_link"/>
+    <child link="wrist_camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="-1.57079632679 0 -1.57079632679"/>
+  </joint>
+  <link name="wrist_camera_optical_frame"/>
+
+  <gazebo reference="wrist_camera_link">
+    <sensor name="wrist_camera" type="rgbd_camera">
+      <camera>
+        <horizontal_fov>1.35</horizontal_fov>
+        <image><width>320</width><height>240</height></image>
+        <clip><near>0.02</near><far>5.0</far></clip>
+      </camera>
+      <always_on>1</always_on>
+      <update_rate>15</update_rate>
+      <visualize>true</visualize>
+      <topic>/wrist_camera</topic>
+      <gz_frame_id>wrist_camera_optical_frame</gz_frame_id>
+    </sensor>
+  </gazebo>
+
+  <!-- 6. ros2_control con interfaccia EFFORT per i 7 giunti iiwa -->
+  <ros2_control name="iiwa_effort_hw" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+    <xacro:macro name="iiwa_effort_joint" params="jname init_pos">
+      <joint name="${jname}">
+        <command_interface name="effort"/>
+        <state_interface name="position"><param name="initial_value">${init_pos}</param></state_interface>
+        <state_interface name="velocity"/>
+        <state_interface name="effort"/>
+      </joint>
+    </xacro:macro>
+    <xacro:iiwa_effort_joint jname="joint_a1" init_pos="0.0"/>
+    <xacro:iiwa_effort_joint jname="joint_a2" init_pos="1.90"/>
+    <xacro:iiwa_effort_joint jname="joint_a3" init_pos="0.0"/>
+    <xacro:iiwa_effort_joint jname="joint_a4" init_pos="1.75"/>
+    <xacro:iiwa_effort_joint jname="joint_a5" init_pos="0.0"/>
+    <xacro:iiwa_effort_joint jname="joint_a6" init_pos="1.42"/>
+    <xacro:iiwa_effort_joint jname="joint_a7" init_pos="0.0"/>
+  </ros2_control>
+
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find wire_loop_bringup)/config/iiwa_effort_controller.yaml</parameters>
+    </plugin>
+    <!-- Fused wheel+IMU odometry publisher (eliminates yaw slip drift under iiwa reaction torques) -->
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>odom</odom_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <odom_topic>/model/mobile_iiwa/odom_fused</odom_topic>
+      <dimensions>2</dimensions>
+    </plugin>
+  </gazebo>
+
+</robot>
